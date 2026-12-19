@@ -17,12 +17,12 @@ describe('atajos', () => {
     expect(formatearAtajo('')).toBe('Sin atajo');
   });
   it('valida duplicados y Ctrl+C', () => {
-    expect(validarAtajos({ atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Escape', atajoUltimo: '' })).toMatch(/mismo/);
-    expect(validarAtajos({ atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Ctrl+KeyC', atajoUltimo: '' })).toMatch(/Ctrl\+C/);
-    expect(validarAtajos({ atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Alt+KeyD', atajoUltimo: '' })).toBeUndefined();
+    expect(validarAtajos({ atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Escape', atajoUltimo: '', atajoCaptura: '' })).toMatch(/mismo/);
+    expect(validarAtajos({ atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Ctrl+KeyC', atajoUltimo: '', atajoCaptura: '' })).toMatch(/Ctrl\+C/);
+    expect(validarAtajos({ atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Alt+KeyD', atajoUltimo: '', atajoCaptura: '' })).toBeUndefined();
   });
   it('el atajo de analizar no admite otra C ni teclas sueltas', () => {
-    const con = (atajoAnalizar: string) => validarAtajos({ atajoAnalizar, atajoCerrar: 'Escape', atajoPrincipal: '', atajoUltimo: '' });
+    const con = (atajoAnalizar: string) => validarAtajos({ atajoAnalizar, atajoCerrar: 'Escape', atajoPrincipal: '', atajoUltimo: '', atajoCaptura: '' });
     expect(con('Ctrl+Alt+KeyC')).toMatch(/tecla C/);
     expect(con('KeyD')).toMatch(/tecla de función/);
     expect(con('Shift+KeyD')).toMatch(/tecla de función/);
@@ -30,7 +30,9 @@ describe('atajos', () => {
     for (const ok of ['Ctrl+KeyC', 'Alt+KeyD', 'Ctrl+KeyD', 'F5', 'Shift+F5']) expect(con(ok)).toBeUndefined();
   });
   it('lee con valores por defecto', () => {
-    expect(leerAtajos({})).toEqual({ atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: '', atajoUltimo: '' });
+    expect(leerAtajos({})).toEqual({ atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: '', atajoUltimo: '', atajoCaptura: 'F8' });
+    // F8 ya ocupado por el usuario: la captura se queda sin tecla en vez de quitársela.
+    expect(leerAtajos({ atajoUltimo: 'F8' }).atajoCaptura).toBe('');
     expect(leerAtajos({ atajoAnalizar: '' }).atajoAnalizar).toBe('Ctrl+KeyC');
     expect(leerAtajos({ atajoPrincipal: 'Alt+KeyD' }).atajoPrincipal).toBe('Alt+KeyD');
   });

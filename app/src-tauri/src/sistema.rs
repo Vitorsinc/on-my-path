@@ -5,7 +5,11 @@
 #[cfg(windows)]
 mod imp {
     use windows_sys::Win32::Foundation::{HWND, POINT, RECT};
-    use windows_sys::Win32::Graphics::Gdi::ClientToScreen;
+    use windows_sys::Win32::Graphics::Gdi::{
+        BitBlt, ClientToScreen, CreateCompatibleBitmap, CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits, ReleaseDC, SelectObject, BITMAPINFO,
+        BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, SRCCOPY,
+    };
+    use windows_sys::Win32::System::Diagnostics::Debug::MessageBeep;
     use windows_sys::Win32::System::DataExchange::GetClipboardSequenceNumber;
     use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
         GetAsyncKeyState, MapVirtualKeyW, SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC,
@@ -59,7 +63,51 @@ mod imp {
     }
 
     /// Cambia cada vez que algún programa escribe en el portapapeles. Leerlo no lee el portapapeles.
-    /// Cambia cada vez que algún programa escribe en el portapapeles. Leerlo no lee el portapapeles.
+    /// Aviso sonoro del sistema: confirma la captura sin tapar el juego con una ventana.
+    pub fn pitido() {
+        unsafe { MessageBeep(0x40) };
+    }
+
+    /// Copia una zona de la pantalla en píxeles RGB (3 bytes por píxel, de arriba abajo).
+    pub fn capturar(x: i32, y: i32, ancho: i32, alto: i32) -> Option<Vec<u8>> {
+        if ancho <= 0 || alto <= 0 || ancho > 16384 || alto > 16384 {
+            return None;
+        }
+        let mut bgra = vec![0u8; ancho as usize * alto as usize * 4];
+        let lineas = unsafe {
+            let pantalla = GetDC(std::ptr::null_mut());
+            if pantalla.is_null() {
+                return None;
+            }
+            let memoria = CreateCompatibleDC(pantalla);
+            let mapa = CreateCompatibleBitmap(pantalla, ancho, alto);
+            let anterior = SelectObject(memoria, mapa);
+            let copiado = BitBlt(memoria, 0, 0, ancho, alto, pantalla, x, y, SRCCOPY) != 0;
+            // GetDIBits exige que el mapa de bits no esté seleccionado.
+            SelectObject(memoria, anterior);
+            let mut info: BITMAPINFO = std::mem::zeroed();
+            info.bmiHeader = BITMAPINFOHEADER {
+                biSize: std::mem::size_of::<BITMAPINFOHEADER>() as u32,
+                biWidth: ancho,
+                biHeight: -alto, // negativo: la primera fila es la de arriba
+                biPlanes: 1,
+                biBitCount: 32,
+                biCompression: BI_RGB,
+                ..std::mem::zeroed()
+            };
+            let lineas = if copiado {
+                GetDIBits(memoria, mapa, 0, alto as u32, bgra.as_mut_ptr().cast(), &mut info, DIB_RGB_COLORS)
+            } else {
+                0
+            };
+            DeleteObject(mapa);
+            DeleteDC(memoria);
+            ReleaseDC(std::ptr::null_mut(), pantalla);
+            lineas
+        };
+        (lineas == alto).then(|| bgra.chunks_exact(4).flat_map(|p| [p[2], p[1], p[0]]).collect())
+    }
+
     pub fn secuencia_portapapeles() -> u32 {
         unsafe { GetClipboardSequenceNumber() }
     }
@@ -146,6 +194,10 @@ mod imp {
     pub fn ocultar(_hwnd: isize) {}
     pub fn abrir_en_navegador(url: &str) {
         let _ = std::process::Command::new("xdg-open").arg(url).spawn();
+    }
+    pub fn pitido() {}
+    pub fn capturar(_x: i32, _y: i32, _ancho: i32, _alto: i32) -> Option<Vec<u8>> {
+        None
     }
 }
 

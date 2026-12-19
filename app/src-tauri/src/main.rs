@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod actualizar;
+mod captura;
 mod pob;
 mod registro;
 mod red;
@@ -21,8 +22,9 @@ use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri_plugin_window_state::AppHandleExt;
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::TrayIconBuilder;
+use tauri::image::Image;
+use tauri::menu::{IconMenuItem, Menu, PredefinedMenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, Monitor, PhysicalPosition, Position, Size, WebviewWindow, WindowEvent};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Shortcut, ShortcutState};
@@ -80,6 +82,8 @@ struct Estado {
     moviendo_app: AtomicBool,
     /// Última vez que el atajo de analizar envió Ctrl+C al juego.
     copia_pedida: Mutex<Option<Instant>>,
+    /// Atajo de captura (solo registrado con el juego activo) y momento de la última captura.
+    captura: Mutex<(Option<Shortcut>, Option<Instant>)>,
 }
 
 #[derive(Serialize, Clone)]
@@ -292,6 +296,76 @@ fn sincronizar_analizar(app: &AppHandle) {
     }
 }
 
+/// Como el de analizar: la tecla de captura solo es nuestra mientras el juego es la ventana activa.
+fn sincronizar_captura(app: &AppHandle) {
+    let Some(atajo) = app.state::<Arc<Estado>>().captura.lock().unwrap().0 else { return };
+    let gs = app.global_shortcut();
+    match (sistema::juego_activo(), gs.is_registered(atajo)) {
+        (true, false) => {
+            let _ = gs.register(atajo);
+        }
+        (false, true) => {
+            let _ = gs.unregister(atajo);
+        }
+        _ => {}
+    }
+}
+
+/// Una pulsación = una captura de la ventana del juego, con el overlay oculto para que no salga en la foto.
+fn capturar(app: &AppHandle) {
+    let Some(rect) = sistema::rect_juego_activo() else { return };
+    {
+        let estado = app.state::<Arc<Estado>>();
+        let mut c = estado.captura.lock().unwrap();
+        // Mantener la tecla pulsada no repite la captura.
+        if c.1.is_some_and(|t| t.elapsed() < Duration::from_millis(600)) {
+            return;
+        }
+        c.1 = Some(Instant::now());
+    }
+    ocultar_panel(app);
+    let app = app.clone();
+    thread::spawn(move || {
+        // Un par de fotogramas para que Windows deje de dibujar el panel.
+        thread::sleep(Duration::from_millis(150));
+        match captura::guardar(&app, rect) {
+            Ok(ruta) => {
+                sistema::pitido();
+                let _ = app.emit("captura-guardada", ruta.to_string_lossy().into_owned());
+            }
+            Err(e) => {
+                let _ = app.emit("captura-error", e);
+            }
+        }
+    });
+}
+
+#[tauri::command]
+fn configurar_captura(app: AppHandle, atajo: String) -> Result<(), String> {
+    let nuevo = leer_atajo(&atajo)?;
+    let estado = app.state::<Arc<Estado>>();
+    {
+        let a = estado.atajos.lock().unwrap();
+        if nuevo.is_some() && [a.cerrar, a.principal, a.ultimo, a.analizar].contains(&nuevo) {
+            return Err("Dos acciones no pueden usar el mismo atajo".into());
+        }
+    }
+    let anterior = std::mem::replace(&mut estado.captura.lock().unwrap().0, nuevo);
+    if let Some(a) = anterior {
+        let gs = app.global_shortcut();
+        if gs.is_registered(a) {
+            let _ = gs.unregister(a);
+        }
+    }
+    sincronizar_captura(&app);
+    Ok(())
+}
+
+#[tauri::command]
+fn abrir_capturas(app: AppHandle) -> Result<(), String> {
+    std::process::Command::new("explorer").arg(captura::carpeta(&app)?).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+
 /// Una pulsación del usuario = un Ctrl+C al juego. El panel lo abre `vigilar_portapapeles` al llegar la copia.
 fn pedir_copia(app: &AppHandle) {
     if !sistema::juego_activo() {
@@ -387,7 +461,10 @@ fn vigilar_portapapeles(app: AppHandle) {
             if sistema::juego_activo() != en_juego {
                 en_juego = !en_juego;
                 let app2 = app.clone();
-                let _ = app.run_on_main_thread(move || sincronizar_analizar(&app2));
+                let _ = app.run_on_main_thread(move || {
+                    sincronizar_analizar(&app2);
+                    sincronizar_captura(&app2);
+                });
             }
             let actual = sistema::secuencia_portapapeles();
             if actual == ultima {
@@ -629,6 +706,29 @@ fn mostrar_o_principal(app: &AppHandle, texto: String, origen: &'static str) {
     }
 }
 
+/// Menú del icono de la bandeja. Las entradas «vista-…» abren la ventana principal en esa vista (evento `ir-a`).
+fn menu_bandeja(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
+    let entrada = |id: &str, texto: &str, png: &[u8]| {
+        IconMenuItem::with_id(app, id, texto, true, Some(Image::from_bytes(png)?), None::<&str>)
+    };
+    let separador = || PredefinedMenuItem::separator(app);
+    Menu::with_items(
+        app,
+        &[
+            &entrada("principal", "Abrir On my Path", include_bytes!("../icons/menu/abrir.png"))?,
+            &entrada("mostrar", "Mostrar el último item", include_bytes!("../icons/menu/ultimo.png"))?,
+            &separador()?,
+            &entrada("vista-precio", "Precio", include_bytes!("../icons/menu/precio.png"))?,
+            &entrada("vista-crafteo", "Crafteo", include_bytes!("../icons/menu/crafteo.png"))?,
+            &entrada("vista-stash", "Stash", include_bytes!("../icons/menu/stash.png"))?,
+            &entrada("vista-mapas", "Mapas", include_bytes!("../icons/menu/mapas.png"))?,
+            &separador()?,
+            &entrada("vista-ajustes", "Ajustes", include_bytes!("../icons/menu/ajustes.png"))?,
+            &entrada("salir", "Salir", include_bytes!("../icons/menu/salir.png"))?,
+        ],
+    )
+}
+
 #[tauri::command]
 fn abrir_principal(app: AppHandle) {
     mostrar_principal(&app);
@@ -660,6 +760,7 @@ fn main() {
         panel: Mutex::default(),
         moviendo_app: AtomicBool::new(false),
         copia_pedida: Mutex::new(None),
+        captura: Mutex::new((None, None)),
     });
 
     tauri::Builder::default()
@@ -687,7 +788,10 @@ fn main() {
                         let a = a.atajos.lock().unwrap();
                         (a.cerrar, a.principal, a.ultimo, a.analizar)
                     };
-                    if Some(*shortcut) == cerrar {
+                    let captura = app.state::<Arc<Estado>>().captura.lock().unwrap().0;
+                    if Some(*shortcut) == captura {
+                        capturar(app);
+                    } else if Some(*shortcut) == cerrar {
                         ocultar_panel(app);
                     } else if Some(*shortcut) == principal {
                         mostrar_principal(app);
@@ -755,13 +859,17 @@ fn main() {
                 });
             }
 
-            let mostrar_item = MenuItem::with_id(app, "mostrar", "Mostrar el último item", true, None::<&str>)?;
-            let principal_item = MenuItem::with_id(app, "principal", "Abrir ventana principal", true, None::<&str>)?;
-            let salir = MenuItem::with_id(app, "salir", "Salir de On my Path", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&mostrar_item, &principal_item, &salir])?;
+            let menu = menu_bandeja(app.handle())?;
             let mut bandeja = TrayIconBuilder::with_id("bandeja")
-                .tooltip("On my Path: Ctrl+C sobre un item en PoE2")
+                .tooltip("On my Path")
                 .menu(&menu)
+                // Clic izquierdo: abre la app. El menú sale con el derecho.
+                .show_menu_on_left_click(false)
+                .on_tray_icon_event(|icono, ev| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
+                        mostrar_principal(icono.app_handle());
+                    }
+                })
                 .on_menu_event(|app, ev| match ev.id().as_ref() {
                     "mostrar" => {
                         let texto = app.clipboard().read_text().unwrap_or_default();
@@ -772,7 +880,12 @@ fn main() {
                         guardar_posiciones_si_cambiaron(app);
                         app.exit(0);
                     }
-                    _ => {}
+                    id => {
+                        if let Some(vista) = id.strip_prefix("vista-") {
+                            mostrar_principal(app);
+                            let _ = app.emit_to("principal", "ir-a", vista);
+                        }
+                    }
                 });
             if let Some(icono) = app.default_window_icon() {
                 bandeja = bandeja.icon(icono.clone());
@@ -798,6 +911,8 @@ fn main() {
             ajustar_alto,
             ajustar_menu,
             configurar_atajos,
+            configurar_captura,
+            abrir_capturas,
             ajustar_ancho,
             restablecer_posicion,
             abrir_principal,

@@ -1,10 +1,11 @@
 {
   "name": "on-my-path",
   "private": true,
-  "version": "0.2.2",
+  "version": "0.3.0",
   "type": "module",
   "license": "GPL-3.0-only",
   "scripts": {
+    "datos:bases": "cargo build --manifest-path src-tauri/Cargo.toml && python herramientas/generar-bases.py",
     "dev": "tauri dev",
     "build": "tauri build",
     "web:dev": "vite",

@@ -302,6 +302,17 @@ Item Level: 60
     expect(resSuf.find((r) => r.metodo === 'augmentation')!.prob).toBeCloseTo(1 / 7, 6);
   });
 
+  it('una esencia normal no vale sobre una base normal, y una Perfect solo sobre un raro', () => {
+    const base = (rareza: string) => parsearItem(`Item Class: Rings\nRarity: ${rareza}\nSapphire Ring\n--------\nItem Level: 60`)!;
+    const esencia = (item: NonNullable<ReturnType<typeof parsearItem>>, nombre: string) =>
+      probabilidades(analizarCrafteo(item, { ...respuestaSintetica, esencias: [{ nombre, nivel: 60, mod: { ...poolSintetico[1], peso: 0 } }] }), { grupo: 'IncreasedLife', tierMinimo: 2 }).find((r) => r.metodo === 'essence')!;
+
+    expect(esencia(base('Normal'), 'Greater Essence of the Body').aplicable).toBe(false);
+    expect(esencia(base('Normal'), 'Perfect Essence of the Body').aplicable).toBe(false);
+    expect(esencia(base('Rare'), 'Perfect Essence of the Body').aplicable).toBe(true);
+    expect(esencia(base('Rare'), 'Essence of the Abyss').aplicable).toBe(true);
+  });
+
   it('funciona de extremo a extremo con pob-mods-anillo.json y precios de Ninja', async () => {
     const item = anilloRaroNoCorrupto();
     const estado = analizarCrafteo(item, POB_ANILLO);

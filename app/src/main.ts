@@ -28,6 +28,8 @@ import {
   type RespuestaModsPob,
 } from './crafteo';
 import { cargarIconos, iconosCargados, urlIconoSegura } from './iconos';
+import { crearPlanOverlay } from './plan-overlay';
+import { CLAVE_PLAN } from './planificador';
 import {
   esMapa,
   etiquetaVeredictoMapa,
@@ -255,6 +257,12 @@ async function calcularMejora(actual: Item | null) {
   pintar();
 }
 
+const planOverlay = crearPlanOverlay(() => pintar(), async () => {
+  await prepararLigas();
+  await ninja!.cargarExchange();
+  return ninja!;
+});
+
 async function cargarCrafteo(actual: Item | null) {
   const mio = ++seqCrafteo;
   if (!esTauri || !esCrafteable(actual)) {
@@ -267,6 +275,7 @@ async function cargarCrafteo(actual: Item | null) {
     if (mio !== seqCrafteo || item !== actual) return;
     const estado = analizarCrafteo(actual!, resp);
     crafteo = estado;
+    void planOverlay.actualizar(estado);
     const grupos = gruposDisponibles(estado);
     const primero = grupos[0];
     craftGrupo = primero?.grupo ?? '';
@@ -299,6 +308,7 @@ async function procesar(texto: string) {
   craftTierMin = 1;
   const debeCrafteo = esTauri && esCrafteable(item);
   crafteo = debeCrafteo ? 'cargando' : null;
+  void planOverlay.actualizar(null);
   pintar();
   if (!item) return;
   if (debeMejora) void calcularMejora(item);
@@ -906,7 +916,7 @@ function pintar() {
   // La cabecera va fuera de la zona con scroll: así su fondo llega a los bordes (el hueco reservado para
   // la barra de desplazamiento solo afecta al cuerpo).
   const cab = vista === 'ajustes' ? '' : `<div class="ov-cab">${cabecera()}</div>`;
-  const cuerpo = vista === 'ajustes' ? seccionAjustes() : `${avisoSinEquipado()}${seccionMapa()}${propiedadesHtml()}${seccionPrecio()}`;
+  const cuerpo = vista === 'ajustes' ? seccionAjustes() : `${avisoSinEquipado()}${planOverlay.html()}${seccionMapa()}${propiedadesHtml()}${seccionPrecio()}`;
   app.innerHTML = `<div class="ov">${cab}<div class="ov-cuerpo">${cuerpo}</div>${avisoActualizacion()}
     <div class="foot"><span>${esc(teclaAnalizar())} sobre un item · ${esc(formatearAtajo(leerAtajos(ajustes as unknown as Record<string, unknown>).atajoCerrar))} cierra</span>
       <span class="iconos">
@@ -1218,6 +1228,8 @@ async function arrancar() {
     // Precalienta PoB2 (~3 s la primera vez) para que el primer item no espere.
     if (ajustes.buildPob) void invoke('pob_build', { build: ajustes.buildPob }).catch(() => {});
     window.addEventListener('storage', (ev) => {
+      // Plan cambiado en la ventana principal: se recalcula para el item que se esté mirando.
+      if (ev.key === CLAVE_PLAN) void planOverlay.actualizar(crafteo && typeof crafteo === 'object' && 'emparejados' in crafteo ? crafteo : null);
       if (ev.key !== 'ajustes') return;
       try {
         const nuevos = JSON.parse(ev.newValue ?? '{}') as Partial<Ajustes>;

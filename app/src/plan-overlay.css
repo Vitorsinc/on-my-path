@@ -1,0 +1,15 @@
+/* «Siguiente paso» del plan de crafteo en el overlay. */
+.sec.plan-siguiente {
+  padding: 6px 16px;
+  text-align: center;
+  font: 500 13px/1.35 var(--cuerpo);
+  color: var(--bronce-claro);
+}
+
+.moneda-ico {
+  width: 20px;
+  height: 20px;
+  object-fit: contain;
+  vertical-align: middle;
+  margin-right: 5px;
+}

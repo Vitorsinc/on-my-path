@@ -8,6 +8,7 @@ import { listen } from '@tauri-apps/api/event';
 import { iniciarBarraTitulo } from './barra-titulo';
 import { aplicarArteRarezas, claseDeAscendencia, rarezaDeArte, urlArte } from '../arte';
 import {
+  esEsenciaDeRaro,
   evaluarCostes,
   formatearIntentos,
   formatearProbabilidad,
@@ -54,6 +55,9 @@ import {
 import { iniciarEditorAtajos } from './atajos-vista';
 import { teclaAnalizar } from '../atajos';
 import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosTrade } from './trade-vista';
+import { guardarPlan } from "../planificador";
+import { crearSelectorBase } from './base-vista';
+import { crearPlanPrincipal } from './plan-principal';
 
 (function () {
   // Fuente de la interfaz (compartida con el overlay).
@@ -804,6 +808,9 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
   let realCraftGrupo = "";
   let realCraftTierMin = 1;
   let realCraftUltimoTexto = "";
+  let planPrincipal = null;
+  let selectorBase = null;
+  let basesPedidas = false;
   let realStash = null;
   let selectedRealStashTab = "";
   let realMapa = null;
@@ -1358,6 +1365,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
             <span class="${escHtml(craftResumen.tagCls)}">${escHtml(craftResumen.tagTexto)}</span>
           </div>
           ${craftResumen.detalleHtml}
+          ${planPrincipal?.siguiente() ? `<div class="c-mod">${planPrincipal.imagenSiguiente()}${escHtml(planPrincipal.siguiente())}</div>` : ""}
           <div class="poe-sep" style="margin: 2px 0;" aria-hidden="true"><span class="poe-sep-diamond"></span></div>
           ${modsPreview}
         </div>
@@ -2173,6 +2181,10 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
       estadoActualizacion = "comprobada";
       renderAvisoActualizacion();
     });
+    // Menú del icono de la bandeja: abre la ventana en una vista concreta.
+    void listen("ir-a", (ev) => {
+      if (document.getElementById(`view-${ev.payload}`)) switchView(ev.payload);
+    });
     void listen("actualizacion-progreso", (ev) => {
       if (!actualizacionDisponible) return;
       descargaActualizacion = ev.payload;
@@ -2983,6 +2995,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
      VISTA 3: CRAFTEO
      ======================================================================= */
   function renderCraftCurrency() {
+    if (esTauri) return; // en la app, Crafteo lo pintan renderCrafteoReal y el planificador
     const preCount = document.getElementById("craft-pre-count");
     const sufCount = document.getElementById("craft-suf-count");
     const sufPips = document.getElementById("craft-suf-pips");
@@ -3070,6 +3083,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
   }
 
   function renderCraftPlanner() {
+    if (esTauri) return; // en la app, Crafteo lo pintan renderCrafteoReal y el planificador
     const goals = Array.from(document.querySelectorAll("#craft-goal-chips .chip[aria-pressed='true']")).map((c) => c.dataset.goal);
     const count = Math.max(1, goals.length);
 
@@ -3157,8 +3171,8 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
         return "Convierte la base normal en rara con 4 modificadores";
       case "essence":
         return f.aplicable
-          ? `Garantiza el mod objetivo (T${f.tierEsencia ?? 1}) sobre este item`
-          : `Garantiza T${f.tierEsencia ?? 1} partiendo de una base normal o mágica`;
+          ? `Garantiza el mod objetivo (T${f.tierEsencia ?? 1}) sobre este item${esEsenciaDeRaro(f.nombre) ? " y quita otro al azar" : ""}`
+          : `Garantiza T${f.tierEsencia ?? 1} sobre un item ${esEsenciaDeRaro(f.nombre) ? "raro" : "mágico"}`;
       default:
         return "";
     }
@@ -3166,6 +3180,17 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
 
   function renderCrafteoReal() {
     if (!esTauri) return;
+
+    if (!basesPedidas && selectorBase && controladorReal) {
+      basesPedidas = true;
+      Promise.all([controladorReal.listarBases(), controladorReal.versionBases()]).then(([bases, version]) => selectorBase.cargar(bases, version)).catch((e) => {
+        basesPedidas = false;
+        console.warn("No se pudieron cargar las bases:", e);
+      });
+    }
+
+    const limpiar = document.getElementById("btn-limpiar-crafteo");
+    if (limpiar) limpiar.hidden = !realCrafteo || realCrafteo.estado === "sin-item" || realCrafteo.estado === "sin-pob";
 
     const iconEl = document.getElementById("craft-item-icon");
     const titleEl = document.getElementById("craft-item-title");
@@ -3226,7 +3251,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
 
     if (!est || est.estado === "sin-pob") {
       const msg = est
-        ? "Instala Path of Building PoE2 para leer los tiers y el pool de mods."
+        ? "Para un item copiado instala Path of Building PoE2; o elige una base arriba."
         : "Comprobando instalación de Path of Building PoE2…";
       ponerEstadoSimple(
         est ? "Path of Building PoE2 no detectado" : "Cargando…",
@@ -3240,7 +3265,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     if (est.estado === "sin-item") {
       ponerEstadoSimple(
         "Aún no has copiado ningún item",
-        "Pasa el ratón por un objeto Normal, Mágico o Raro en Path of Exile 2 y pulsa " + teclaAnalizar() + ".",
+        "Pasa el ratón por un objeto Normal, Mágico o Raro en Path of Exile 2 y pulsa " + teclaAnalizar() + ". También puedes elegir una base arriba.",
         'Pulsa <span class="kbd">' + teclaAnalizar() + '</span> sobre un item equipable en PoE2.',
         "Copia un item para simular probabilidades de crafteo.",
       );
@@ -3249,7 +3274,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
 
     const it = est.item;
     const tituloItem = it.base && it.base !== it.nombre ? `${it.nombre} — ${it.base}` : (it.nombre || it.base || "Item");
-    const itemVisual = realCurrentItem || it;
+    const itemVisual = realCurrentItem?.texto === it.texto ? realCurrentItem : it;
 
     if (est.estado === "no-crafteable") {
       ponerEstadoSimple(
@@ -4743,6 +4768,12 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     const simBtn = document.getElementById("btn-sim-ctrlc");
     if (simBtn) simBtn.style.display = "none";
 
+    document.getElementById("btn-abrir-capturas")?.addEventListener("click", () => {
+      void invoke("abrir_capturas").catch((e) => showToast(String(e)));
+    });
+    void listen("captura-guardada", () => showToast("Captura guardada"));
+    void listen("captura-error", (ev) => showToast(`No se pudo capturar: ${ev.payload}`));
+
     // Quitar etiquetas «Datos de ejemplo» y controles de ejemplo donde ya hay datos reales de PoB2 y Stash.
     document.getElementById("mejora-demo-tag")?.remove();
     document.getElementById("mejora-preset-bar")?.remove();
@@ -4758,8 +4789,27 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
     if (stashRealWrap) stashRealWrap.hidden = false;
     const btnToggleAffix = document.getElementById("btn-toggle-open-affix");
     if (btnToggleAffix) btnToggleAffix.style.display = "none";
+    document.getElementById("btn-limpiar-crafteo")?.addEventListener("click", () => {
+      guardarPlan(null);
+      realCraftUltimoTexto = "";
+      controladorReal?.limpiarCrafteo();
+    });
+    const huecoBase = document.getElementById("craft-base");
+    if (huecoBase) selectorBase = crearSelectorBase(huecoBase, (texto) => controladorReal?.usarBase(texto));
+    // El planificador real sustituye al de ejemplo y queda oculto hasta que haya un item crafteable.
     const plannerGrid = document.getElementById("craft-planner-grid");
-    if (plannerGrid) plannerGrid.style.display = "none";
+    if (plannerGrid) {
+      plannerGrid.hidden = true;
+      planPrincipal = crearPlanPrincipal(plannerGrid, {
+        ninja: async () => {
+          await controladorReal?.asegurarPreciosCrafteo();
+          return controladorReal?.obtenerNinja();
+        },
+        buscarHecho: (objetivo) => controladorReal.buscarHecho(objetivo),
+        abrirEnlace: (url) => void controladorReal?.abrirUrl(url),
+        alCambiar: () => renderRightRailReal(realCurrentItem),
+      });
+    }
     const craftSub = document.getElementById("crafteo-view-sub");
     if (craftSub) craftSub.textContent = "Tiers estimados y probabilidades locales con Path of Building 2 · Precios de poe.ninja";
 
@@ -4994,6 +5044,7 @@ import { renderFiltrosItemTrade, renderPanelFiltrosTrade, renderPanelResultadosT
       },
       alCambiarCrafteo(crafteo) {
         realCrafteo = crafteo;
+        planPrincipal?.mostrar(crafteo.estado === "listo" ? crafteo.crafteo : null);
         if (crafteo.estado === "listo" && crafteo.item.texto !== realCraftUltimoTexto) {
           realCraftUltimoTexto = crafteo.item.texto;
           const grupos = gruposDisponibles(crafteo.crafteo);

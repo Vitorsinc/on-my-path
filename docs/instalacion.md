@@ -51,7 +51,7 @@ Para publicar una versión nueva: sube el número de versión en `app/package.js
 
 ## Cómo se usa
 
-- Al arrancar no se ve ninguna ventana: aparece un icono en la bandeja del sistema (junto al reloj). Desde ahí se sale.
+- Al arrancar no se ve ninguna ventana: aparece un icono en la bandeja del sistema (junto al reloj). Al pulsarlo se abre la ventana principal; con el botón derecho sale el menú, desde donde se cierra la app.
 - Con el juego activo, pon el ratón sobre un item y pulsa **Ctrl+C**. El panel aparece en la mitad de pantalla contraria al item, sin tapar los orbes ni la barra de habilidades.
 - **Esc** o la ✕ cierran el panel. Desde la bandeja, «Mostrar el último item» lo vuelve a abrir.
 - El panel se queda abierto hasta que lo cierres con Esc o ✕, o copies otro item. Con el botón ⚲ puedes hacer que se oculte solo al apartar el ratón.

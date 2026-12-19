@@ -127,6 +127,13 @@ export interface GrupoCrafteo {
   totalTiers: number;
 }
 
+const CORRUPTAS = /^Essence of (Hysteria|Delirium|Horror|Insanity|the Abyss|the Breach)$/;
+
+/** Las esencias Perfect y las corruptas se usan sobre un raro (quitan un mod); el resto convierten un mágico en raro. */
+export function esEsenciaDeRaro(nombre: string): boolean {
+  return nombre.startsWith('Perfect ') || CORRUPTAS.test(nombre);
+}
+
 export const NOTA_ESTIMACION =
   'Estimación: GGG no publica los pesos reales; se asume el mismo peso por mod';
 
@@ -516,7 +523,7 @@ export function emparejarMods(item: Item, pool: ModPob[]): ModEmparejado[] {
 }
 
 /** Agrupa los mods emparejados en afijos distintos (un mod híbrido de 2 líneas cuenta como 1 afijo). */
-function afijosDistintos(emparejados: ModEmparejado[]): ModEmparejado[] {
+export function afijosDistintos(emparejados: ModEmparejado[]): ModEmparejado[] {
   const vistosHibridos = new Set<number>();
   const salida: ModEmparejado[] = [];
   for (const e of emparejados) {
@@ -618,8 +625,12 @@ function buscarEsenciaObjetivo(
   }
 
   if (candidatas.length === 0) return undefined;
+  // Primero las que se pueden usar con la rareza actual del item.
+  const deRaro = estado.item.rareza === 'Rare';
+  const sirve = (c: (typeof candidatas)[number]) => Number(esEsenciaDeRaro(c.esencia.nombre) === deRaro);
   // Elegimos la esencia más económica (tier más cercano al mínimo pedido, es decir menor nivel de esencia).
   candidatas.sort((a, b) => {
+    if (sirve(a) !== sirve(b)) return sirve(b) - sirve(a);
     if (b.tierEsencia !== a.tierEsencia) return b.tierEsencia - a.tierEsencia;
     if (a.esencia.nivel !== b.esencia.nivel) return a.esencia.nivel - b.esencia.nivel;
     return a.esencia.nombre.localeCompare(b.esencia.nombre);
@@ -929,7 +940,8 @@ export function probabilidades(
   // 5) Esencia (si alguna esencia aplicable da ese grupo con tier <= tierMinimo)
   const esenciaEnc = buscarEsenciaObjetivo(estado, { ...objetivo, tierMinimo }, tipoObj, tiersObjetivo);
   if (esenciaEnc) {
-    const baseApta = item.rareza === 'Normal' || item.rareza === 'Magic';
+    const deRaro = esEsenciaDeRaro(esenciaEnc.esencia.nombre);
+    const baseApta = item.rareza === (deRaro ? 'Rare' : 'Magic');
     if (corrupto) {
       resultados.push({
         metodo: 'essence',
@@ -961,7 +973,9 @@ export function probabilidades(
         aplicable: baseApta,
         esencia: esenciaEnc.esencia.nombre,
         tierEsencia: esenciaEnc.tierEsencia,
-        nota: baseApta ? `Garantiza T${esenciaEnc.tierEsencia}` : `T${esenciaEnc.tierEsencia} en base normal/mágica`,
+        nota: baseApta
+          ? `Garantiza T${esenciaEnc.tierEsencia}${deRaro ? ' y quita otro mod al azar' : ''}`
+          : `T${esenciaEnc.tierEsencia} sobre un item ${deRaro ? 'raro' : 'mágico'}`,
       });
     }
   } else {
@@ -1013,20 +1027,22 @@ const FALLBACK_ID_DIVISA: Readonly<Record<string, string>> = {
   'Chaos Orb': 'chaos',
 };
 
-/** Resuelve el precio de una moneda/esencia en poe.ninja (en divisa primaria) y calcula el coste esperado. */
+/** Precio de una moneda, esencia u omen en poe.ninja, en la divisa primaria. */
+export function precioMoneda(nombre: string, ninja?: Pick<Ninja, 'buscarExchange' | 'divisas'>): number | undefined {
+  if (!ninja || !nombre) return undefined;
+  const precio = ninja.buscarExchange(nombre)?.valor;
+  if (precio !== undefined) return precio;
+  const idFallback = FALLBACK_ID_DIVISA[nombre];
+  return idFallback ? ninja.divisas.aPrimaria(1, idFallback) : undefined;
+}
+
+/** Resuelve el precio de cada método y calcula el coste esperado. */
 export function evaluarCostes(
   metodos: ProbabilidadMetodo[],
   ninja?: Pick<Ninja, 'buscarExchange' | 'divisas'>,
 ): FilaCrafteo[] {
   return metodos.map((m) => {
-    let precio: number | undefined;
-    if (ninja && m.monedaNinja) {
-      precio = ninja.buscarExchange(m.monedaNinja)?.valor;
-      if (precio === undefined) {
-        const idFallback = FALLBACK_ID_DIVISA[m.monedaNinja];
-        if (idFallback) precio = ninja.divisas.aPrimaria(1, idFallback);
-      }
-    }
+    const precio = precioMoneda(m.monedaNinja, ninja);
     const { intentos, costePrimaria } = costeEsperado(m.prob, precio);
     const costeTexto =
       costePrimaria !== undefined && ninja ? ninja.divisas.formatear(costePrimaria) : undefined;

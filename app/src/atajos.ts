@@ -1,16 +1,17 @@
 // Atajos de teclado globales editables en Ajustes. Se guardan en localStorage 'ajustes' (atajoAnalizar, atajoCerrar,
-// atajoPrincipal, atajoUltimo) con el formato que entiende el núcleo: modificadores + código de tecla
+// atajoPrincipal, atajoUltimo, atajoCaptura) con el formato que entiende el núcleo: modificadores + código de tecla
 // (KeyboardEvent.code), p. ej. "Ctrl+Alt+KeyD" o "Escape". "" = sin atajo.
 // Analizar usa por defecto Ctrl+C, la copia del propio juego. Si el usuario elige otra tecla, solo vale esa: con el
 // juego activo, cada pulsación le envía un Ctrl+C (así lo hacen las demás apps de precios).
 
-export type AccionAtajo = 'atajoAnalizar' | 'atajoCerrar' | 'atajoPrincipal' | 'atajoUltimo';
+export type AccionAtajo = 'atajoAnalizar' | 'atajoCerrar' | 'atajoPrincipal' | 'atajoUltimo' | 'atajoCaptura';
 
 export const ACCIONES_ATAJO: Array<{ clave: AccionAtajo; etiqueta: string; ayuda: string }> = [
   { clave: 'atajoAnalizar', etiqueta: 'Analizar item', ayuda: 'Con el ratón sobre el item, dentro del juego' },
   { clave: 'atajoCerrar', etiqueta: 'Cerrar overlay', ayuda: 'Solo está activo mientras el overlay se ve' },
   { clave: 'atajoPrincipal', etiqueta: 'Abrir la ventana principal', ayuda: 'Global: funciona también dentro del juego' },
   { clave: 'atajoUltimo', etiqueta: 'Mostrar el último item', ayuda: 'Vuelve a abrir el overlay con el item copiado' },
+  { clave: 'atajoCaptura', etiqueta: 'Capturar la pantalla del juego', ayuda: 'Una captura por pulsación, solo con el juego activo. Se guarda en tu equipo' },
 ];
 
 /** Copia del propio juego: el atajo de analizar por defecto. */
@@ -21,6 +22,7 @@ export const ATAJOS_POR_DEFECTO: Record<AccionAtajo, string> = {
   atajoCerrar: 'Escape',
   atajoPrincipal: '',
   atajoUltimo: '',
+  atajoCaptura: 'F8',
 };
 
 const MODIFICADORES = new Set(['ControlLeft', 'ControlRight', 'AltLeft', 'AltRight', 'ShiftLeft', 'ShiftRight', 'MetaLeft', 'MetaRight']);
@@ -64,6 +66,8 @@ export function leerAtajos(ajustes: Partial<Record<AccionAtajo, unknown>>): Reco
   const r = { ...ATAJOS_POR_DEFECTO };
   for (const { clave } of ACCIONES_ATAJO) if (typeof ajustes[clave] === 'string') r[clave] = ajustes[clave] as string;
   if (!r.atajoAnalizar) r.atajoAnalizar = COPIA_JUEGO;
+  // Quien ya usaba F8 para otra cosa antes de existir la captura conserva su atajo.
+  if (typeof ajustes.atajoCaptura !== 'string' && Object.entries(r).some(([k, v]) => k !== 'atajoCaptura' && v === r.atajoCaptura)) r.atajoCaptura = '';
   return r;
 }
 
@@ -79,4 +83,5 @@ export function teclaAnalizar(): string {
 /** Envía los atajos al núcleo ("" en analizar = la copia del juego, que no hay que registrar). Rechaza con el mensaje del núcleo si alguno no se puede registrar. */
 export async function enviarAtajos(invocar: (cmd: string, args: Record<string, unknown>) => Promise<unknown>, a: Record<AccionAtajo, string>) {
   await invocar('configurar_atajos', { cerrar: a.atajoCerrar, principal: a.atajoPrincipal, ultimo: a.atajoUltimo, analizar: a.atajoAnalizar === COPIA_JUEGO ? '' : a.atajoAnalizar });
+  await invocar('configurar_captura', { atajo: a.atajoCaptura });
 }

@@ -1,0 +1,40 @@
+.craft-base {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-bottom: 12px;
+  font-size: var(--fs-sm);
+}
+
+.craft-base[hidden] {
+  display: none;
+}
+
+.craft-base label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-muted);
+}
+
+.craft-base .base-titulo {
+  font-family: var(--font-display);
+  font-variant: small-caps;
+  font-size: var(--fs-md);
+  color: var(--text-strong);
+}
+
+.craft-base .base-version {
+  margin-left: auto;
+  color: var(--text-muted);
+}
+
+.craft-base input {
+  width: 70px;
+  padding: 4px 8px;
+  color: var(--text-main);
+  background: var(--bg-control);
+  border: 1px solid var(--border-bronze);
+  border-radius: var(--radius);
+}

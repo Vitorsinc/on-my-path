@@ -13,12 +13,7 @@
     <header class="topbar" id="topbar">
       <div class="brand-group">
         <div class="brand">
-          <!-- Emblema SVG sencillo en bronce -->
-          <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-            <polygon points="12,2 21,12 12,22 3,12" fill="none" stroke="#A88754" stroke-width="1.6"/>
-            <polygon points="12,6 17,12 12,18 7,12" fill="rgba(168,135,84,0.2)" stroke="#6E5532" stroke-width="1.2"/>
-            <circle cx="12" cy="12" r="2" fill="#D9BE87"/>
-          </svg>
+          <img class="brand-icon" src="./icono/on-my-path.svg" width="26" height="26" alt="" draggable="false">
           <span>On my Path</span>
         </div>
       </div>
@@ -572,9 +567,12 @@
             <div class="view-title-group">
               <h1 class="view-title" id="heading-crafteo">Laboratorio de crafteo</h1>
               <span class="tag tag-est" id="crafteo-demo-tag">Datos de ejemplo</span>
+              <button type="button" id="btn-limpiar-crafteo" title="Quita el item y borra el plan guardado" hidden>Limpiar</button>
             </div>
             <p class="view-sub" id="crafteo-view-sub">Análisis de afijos, simulación de currency y planificador de coste esperado</p>
           </div>
+
+          <div class="panel craft-base" id="craft-base" hidden></div>
 
           <!-- Base y prefijos/sufijos -->
           <div class="panel craft-header-bar">
@@ -881,7 +879,8 @@
 
               <div class="stash-notes-strip">
                 <span id="stash-fixed-note">Solo cuenta lo que tengas a la venta en pestañas públicas. Precio = el que pusiste tú.</span>
-                <span class="c-muted">Lectura por capturas: próximamente</span>
+                <span class="c-muted">Lectura por capturas en preparación: pulsa <span class="kbd">F8</span> (o tu atajo) en el juego para guardar una.
+                  <button type="button" id="btn-abrir-capturas">Abrir carpeta de capturas</button></span>
               </div>
             </div>
 

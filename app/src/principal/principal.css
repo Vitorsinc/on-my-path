@@ -1883,6 +1883,10 @@ table.poe-table tbody tr.is-selected {
   margin-top: 14px;
 }
 
+.planner-grid[hidden] {
+  display: none;
+}
+
 .step-list {
   list-style: none;
   margin: 10px 0 0 0;
@@ -3090,3 +3094,5 @@ button.kbd.atajo-btn.is-capturing {
 .equipar-bloque { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--border-bronze); font-size: var(--fs-sm); }
 .equipar-bloque .equipar, .equipar-bloque { justify-content: center; text-align: center; }
 .basica-mods { margin-top: 8px; }
+
+#btn-limpiar-crafteo[hidden] { display: none; }

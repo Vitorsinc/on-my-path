@@ -1,6 +1,7 @@
 // Capa de datos reales para la ventana principal (Tauri):
 // escucha "item-copiado", parsea y valora con poe.ninja, mantiene el historial en localStorage
 // y obtiene las divisas reales de la liga configurada en el overlay.
+import { listarBasesIncluidas, modsDeBase, versionDatos, type BasePob } from '../bases';
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { aplicarModo, minimoSegunModo } from '../amplio';
@@ -200,6 +201,13 @@ export interface ControladorPrincipal {
   obtenerIcono: (item: Pick<Item, 'rareza' | 'nombre' | 'base'> & { icono?: string }) => string | undefined;
   obtenerNinja: () => Ninja | undefined;
   asegurarPreciosCrafteo: () => Promise<void>;
+  /** Vacía Crafteo (el item sigue en el resto de vistas). */
+  limpiarCrafteo: () => void;
+  /** Bases incluidas en la app, para el selector de Crafteo. */
+  listarBases: () => Promise<BasePob[]>;
+  versionBases: () => Promise<string>;
+  /** Trabaja en Crafteo con una base elegida a mano (texto de item Normal) en vez de con el item copiado. */
+  usarBase: (texto: string) => void;
   seleccionarBuildPob: (ruta: string) => Promise<void>;
   recargarEstadoPob: () => Promise<EstadoPob>;
   guardarCuentaPoe: (cuenta: string) => void;
@@ -211,6 +219,7 @@ export interface ControladorPrincipal {
   actualizarMaxFiltroTrade: (indice: number, valorTexto: string) => Filtro | undefined;
   buscarEnTrade: () => Promise<void>;
   buscarHistorialEnTrade: (indice: number) => Promise<void>;
+  buscarHecho: (objetivo: Item) => Promise<{ precio?: number; total: number; enlace: string; sinReconocer: number }>;
 }
 
 const RAREZA_CSS: Record<Rareza, RarezaCss> = {
@@ -768,6 +777,10 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   let infoBuild: InfoBuildPob | undefined;
   let seqMejora = 0;
   let seqCrafteo = 0;
+  /** Item quitado de Crafteo con «Limpiar»: no se recalcula hasta copiar otro. */
+  let crafteoLimpiado: unknown = null;
+  /** Base elegida a mano; manda en Crafteo hasta que se copia otro item. */
+  let baseElegida: Item | null = null;
   let crafteoActual: EstadoCrafteoReal = { estado: 'sin-item' };
   let estadoStash: EstadoStashReal = {
     estado: 'reposo',
@@ -937,6 +950,21 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     }
   }
 
+  /** Cuánto cuesta comprar hecho el objetivo del planificador: una sola búsqueda por pulsación. */
+  async function buscarHecho(objetivo: Item): Promise<{ precio?: number; total: number; enlace: string; sinReconocer: number }> {
+    const [n, t] = await Promise.all([asegurarNinja(), asegurarTrade()]);
+    await Promise.all([n.cargarDivisas(), t.cargarStats()]);
+    // Sin tolerancia: los mínimos son ya la peor tirada que el plan da por buena.
+    const filtros = crearFiltrosItem(t, objetivo, { tolerancia: 0, modoPrecio: 'rapido' });
+    const res = await t.buscar(t.consulta(objetivo, filtros, { ...ajustesTrade, mismaBase: true }));
+    return {
+      precio: resumirOfertas(res.ofertas, n.divisas).estimado,
+      total: res.total,
+      enlace: res.enlace,
+      sinReconocer: filtros.filter((f) => !f.propiedad && f.mod.tipo === 'explicit' && !f.statId).length,
+    };
+  }
+
   async function buscarHistorialEnTrade(indice: number): Promise<void> {
     const entrada = historial[indice];
     if (!entrada) return;
@@ -1091,13 +1119,40 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     }
   }
 
+  function limpiarCrafteo(): void {
+    seqCrafteo++;
+    crafteoLimpiado = itemActual;
+    baseElegida = null;
+    notificarCrafteo({ estado: 'sin-item' });
+  }
+
+  function usarBase(texto: string): void {
+    const item = parsearItem(texto);
+    if (!item) return;
+    baseElegida = item;
+    void calcularCrafteoActual();
+  }
+
   async function calcularCrafteoActual(): Promise<void> {
     const mio = ++seqCrafteo;
+    // Base elegida a mano: con los datos incluidos, sin PoB2.
+    if (baseElegida) {
+      const it = baseElegida;
+      const mods = await modsDeBase(it);
+      if (mio !== seqCrafteo) return;
+      if (!mods) {
+        notificarCrafteo({ estado: 'error', item: it, mensaje: 'Esa base no está en los datos de la app.' });
+        return;
+      }
+      notificarCrafteo({ estado: 'listo', item: it, crafteo: analizarCrafteo(it, mods) });
+      void asegurarPreciosCrafteo();
+      return;
+    }
     if (estadoPobCargado && !estadoPob.instalado) {
       notificarCrafteo({ estado: 'sin-pob' });
       return;
     }
-    if (!itemActual) {
+    if (!itemActual || itemActual === crafteoLimpiado) {
       notificarCrafteo({ estado: 'sin-item' });
       return;
     }
@@ -1251,6 +1306,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
   async function valorarYNotificar(item: Item, hora: string): Promise<void> {
     const mio = ++secuencia;
     itemActual = { item, hora };
+    baseElegida = null;
     const iconoInicial = resolverIconoItem(item, ninja, iconosCargados());
     cb.alCambiarItem(
       construirItemVista(item, hora, 'cargando', 'Buscando precio…', 'Consultando poe.ninja…', {
@@ -1374,6 +1430,7 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     if (!item) return;
     const mio = ++secuencia;
     itemActual = { item, hora: entrada.hora };
+    baseElegida = null;
     if (esMapa(item)) {
       ultimoMapa = { item, hora: entrada.hora };
       notificarMapa();
@@ -1529,6 +1586,10 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     abrirUrl: abrirUrlExterna,
     obtenerIcono: (item) => resolverIconoItem(item, ninja, iconosCargados()) ?? item.icono,
     obtenerNinja: () => ninja,
+    limpiarCrafteo,
+    listarBases: listarBasesIncluidas,
+    versionBases: versionDatos,
+    usarBase,
     asegurarPreciosCrafteo,
     seleccionarBuildPob,
     recargarEstadoPob,
@@ -1541,5 +1602,6 @@ export async function iniciarDatosReales(cb: CallbacksPrincipal): Promise<Contro
     actualizarMaxFiltroTrade,
     buscarEnTrade,
     buscarHistorialEnTrade,
+    buscarHecho,
   };
 }

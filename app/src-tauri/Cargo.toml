@@ -1,6 +1,6 @@
 [package]
 name = "on-my-path"
-version = "0.2.2"
+version = "0.3.0"
 description = "Overlay de precios para Path of Exile 2"
 edition = "2021"
 license = "GPL-3.0-only"
@@ -10,7 +10,7 @@ repository = "https://github.com/Vitorsinc/on-my-path"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = ["tray-icon"] }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-updater = "2"
@@ -20,6 +20,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tokio = { version = "1", features = ["time"] }
 libloading = "0.8"
+png = "0.18"
 tauri-plugin-window-state = "2"
 
 [target.'cfg(windows)'.dependencies]
@@ -27,6 +28,7 @@ windows-sys = { version = "0.59", features = [
   "Win32_Foundation",
   "Win32_Graphics_Gdi",
   "Win32_System_DataExchange",
+  "Win32_System_Diagnostics_Debug",
   "Win32_UI_WindowsAndMessaging",
   "Win32_UI_Shell",
   "Win32_UI_Input_KeyboardAndMouse",

@@ -29,7 +29,7 @@ describe('atajos-vista: almacenamiento en localStorage.ajustes', () => {
     expect(leerAtajosGuardados(crearStorage({ ajustes: JSON.stringify({ atajoPrincipal: 'Alt+KeyP' }) }))).toEqual({
       atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape',
       atajoPrincipal: 'Alt+KeyP',
-      atajoUltimo: '',
+      atajoUltimo: '', atajoCaptura: 'F8',
     });
   });
 
@@ -44,7 +44,7 @@ describe('atajos-vista: almacenamiento en localStorage.ajustes', () => {
     });
 
     guardarAtajosGuardados(
-      { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: '', atajoPrincipal: 'Ctrl+Alt+KeyO', atajoUltimo: 'Alt+KeyU' },
+      { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: '', atajoPrincipal: 'Ctrl+Alt+KeyO', atajoUltimo: 'Alt+KeyU', atajoCaptura: 'F8' },
       storage,
     );
 
@@ -55,7 +55,7 @@ describe('atajos-vista: almacenamiento en localStorage.ajustes', () => {
       mapasPeligro: ['ele-pen'],
       atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: '',
       atajoPrincipal: 'Ctrl+Alt+KeyO',
-      atajoUltimo: 'Alt+KeyU',
+      atajoUltimo: 'Alt+KeyU', atajoCaptura: 'F8',
     });
   });
 });
@@ -66,16 +66,17 @@ describe('atajos-vista: aplicarAtajos (Tauri y modo web)', () => {
     const invocar = vi.fn(async () => undefined);
 
     const res = await aplicarAtajos(
-      { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Alt+KeyP', atajoUltimo: 'Alt+KeyU' },
+      { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Alt+KeyP', atajoUltimo: 'Alt+KeyU', atajoCaptura: 'F8' },
       invocar,
       storage,
     );
 
     expect(res).toEqual({
       ok: true,
-      atajos: { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Alt+KeyP', atajoUltimo: 'Alt+KeyU' },
+      atajos: { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Alt+KeyP', atajoUltimo: 'Alt+KeyU', atajoCaptura: 'F8' },
     });
-    expect(invocar).toHaveBeenCalledTimes(1);
+    expect(invocar).toHaveBeenCalledTimes(2);
+    expect(invocar).toHaveBeenCalledWith('configurar_captura', { atajo: 'F8' });
     expect(invocar).toHaveBeenCalledWith('configurar_atajos', {
       analizar: '',
       cerrar: 'Escape',
@@ -86,17 +87,17 @@ describe('atajos-vista: aplicarAtajos (Tauri y modo web)', () => {
       ligaTrade: 'Standard',
       atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape',
       atajoPrincipal: 'Alt+KeyP',
-      atajoUltimo: 'Alt+KeyU',
+      atajoUltimo: 'Alt+KeyU', atajoCaptura: 'F8',
     });
   });
 
   it('rechaza Ctrl+C y duplicados sin llamar al núcleo ni guardar', async () => {
-    const inicial = JSON.stringify({ atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: '', atajoUltimo: '' });
+    const inicial = JSON.stringify({ atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: '', atajoUltimo: '', atajoCaptura: 'F8' });
     const storage = crearStorage({ ajustes: inicial });
     const invocar = vi.fn(async () => undefined);
 
     const resCtrlC = await aplicarAtajos(
-      { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Ctrl+KeyC', atajoUltimo: '' },
+      { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Ctrl+KeyC', atajoUltimo: '', atajoCaptura: 'F8' },
       invocar,
       storage,
     );
@@ -104,7 +105,7 @@ describe('atajos-vista: aplicarAtajos (Tauri y modo web)', () => {
     if (!resCtrlC.ok) expect(resCtrlC.error).toMatch(/Ctrl\+C/);
 
     const resDup = await aplicarAtajos(
-      { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Escape', atajoUltimo: '' },
+      { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Escape', atajoUltimo: '', atajoCaptura: 'F8' },
       invocar,
       storage,
     );
@@ -116,14 +117,14 @@ describe('atajos-vista: aplicarAtajos (Tauri y modo web)', () => {
   });
 
   it('no guarda y devuelve el mensaje si el núcleo rechaza el atajo', async () => {
-    const inicial = JSON.stringify({ atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: '', atajoUltimo: '' });
+    const inicial = JSON.stringify({ atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: '', atajoUltimo: '', atajoCaptura: 'F8' });
     const storage = crearStorage({ ajustes: inicial });
     const invocar = vi.fn(async () => {
       throw 'No se pudo usar Alt+KeyP: puede que otro programa ya lo use';
     });
 
     const res = await aplicarAtajos(
-      { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Alt+KeyP', atajoUltimo: '' },
+      { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Alt+KeyP', atajoUltimo: '', atajoCaptura: 'F8' },
       invocar,
       storage,
     );
@@ -139,7 +140,7 @@ describe('atajos-vista: aplicarAtajos (Tauri y modo web)', () => {
     const storage = crearStorage();
 
     const ok = await aplicarAtajos(
-      { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: '', atajoPrincipal: 'Escape', atajoUltimo: 'Ctrl+Alt+KeyD' },
+      { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: '', atajoPrincipal: 'Escape', atajoUltimo: 'Ctrl+Alt+KeyD', atajoCaptura: 'F8' },
       undefined,
       storage,
     );
@@ -147,11 +148,11 @@ describe('atajos-vista: aplicarAtajos (Tauri y modo web)', () => {
     expect(leerAtajosGuardados(storage)).toEqual({
       atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: '',
       atajoPrincipal: 'Escape',
-      atajoUltimo: 'Ctrl+Alt+KeyD',
+      atajoUltimo: 'Ctrl+Alt+KeyD', atajoCaptura: 'F8',
     });
 
     const fail = await aplicarAtajos(
-      { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Escape', atajoUltimo: '' },
+      { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: 'Escape', atajoUltimo: '', atajoCaptura: 'F8' },
       undefined,
       storage,
     );
@@ -159,7 +160,7 @@ describe('atajos-vista: aplicarAtajos (Tauri y modo web)', () => {
     expect(leerAtajosGuardados(storage)).toEqual({
       atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: '',
       atajoPrincipal: 'Escape',
-      atajoUltimo: 'Ctrl+Alt+KeyD',
+      atajoUltimo: 'Ctrl+Alt+KeyD', atajoCaptura: 'F8',
     });
   });
 });
@@ -167,10 +168,10 @@ describe('atajos-vista: aplicarAtajos (Tauri y modo web)', () => {
 describe('atajos-vista: renderizado del panel y barra lateral', () => {
   it('renderiza la fila fija, las acciones editables, el modo captura y los errores en rojo', () => {
     const html = renderPanelAtajos(
-      { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: '', atajoUltimo: 'Ctrl+Alt+KeyU' },
+      { atajoAnalizar: 'Ctrl+KeyC', atajoCerrar: 'Escape', atajoPrincipal: '', atajoUltimo: 'Ctrl+Alt+KeyU', atajoCaptura: 'F8' },
       {
         capturando: 'atajoPrincipal',
-        errores: { atajoUltimo: 'No se pudo usar Ctrl+Alt+U' },
+        errores: { atajoUltimo: 'No se pudo usar Ctrl+Alt+U', atajoCaptura: 'F8' },
       },
     );
 
@@ -201,7 +202,7 @@ describe('atajos-vista: renderizado del panel y barra lateral', () => {
     const personalizados = renderAtajosRapidos({
       atajoAnalizar: 'Alt+KeyD', atajoCerrar: '',
       atajoPrincipal: 'Alt+KeyP',
-      atajoUltimo: 'Ctrl+Shift+Digit1',
+      atajoUltimo: 'Ctrl+Shift+Digit1', atajoCaptura: 'F8',
     });
     expect(personalizados).toContain('<span class="kbd">Alt+D</span> Analizar item');
     expect(personalizados).not.toContain('Cerrar overlay');

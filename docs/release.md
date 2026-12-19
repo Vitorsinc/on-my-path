@@ -6,6 +6,16 @@ Versión de prueba de On my Path: overlay de precios para Path of Exile 2 (Windo
 
 Guía completa y lista de comprobaciones: [docs/instalacion.md](https://github.com/Vitorsinc/on-my-path/blob/main/docs/instalacion.md).
 
+Novedades de la 0.3.0:
+- Planificador de crafteo: elige los mods que quieres y te da el siguiente paso, la ruta, el coste medio y la currency que se gasta, con precios en Chaos, Exalted o Divine. El siguiente paso sale también en el overlay y en Inicio.
+- Elige una base en Crafteo sin copiar un item: las bases, mods y esencias van incluidos en la app. Botón «Limpiar» para empezar de cero.
+- «Comprarlo hecho»: una búsqueda en el trade para comparar con lo que cuesta craftearlo.
+- Captura de la ventana del juego con F8 (todavía no lee la captura).
+- Bandeja: un clic abre la ventana principal y el menú lleva directo a cada vista.
+- Arreglado: las esencias ya no se ofrecen sobre bases normales.
+
+Las probabilidades de crafteo son estimaciones: GGG no publica los pesos de los mods y se asume el mismo para todos.
+
 Novedades de la 0.2.2:
 - El overlay se queda abierto al mover el ratón: sale fijado por defecto y se cierra con Esc o ✕. Con el botón ⚲ puedes volver a que se oculte solo.
 - Arreglado: sin fijar, el panel desaparecía antes de poder llegar a él con el ratón.
@@ -27,7 +37,7 @@ Novedades de la 0.2.1:
 Incluye:
 - Overlay de precios: currency, fragmentos, runas, esencias, gemas y únicos con poe.ninja; raros con búsqueda en el trade oficial por mods, precio estimado y confianza.
 - ¿Me mejora?: compara el item con lo equipado usando Path of Building 2 (DPS, vida, defensas), con las diferencias de cada mod al estilo de Diablo IV y los mods que perderías.
-- Crafteo: tiers estimados y probabilidades con los datos de PoB2.
+- Crafteo: tiers estimados, probabilidades y planificador de ruta.
 - Ventana principal: inicio con tu personaje y retrato de clase, sesión y mapas leídos de Client.txt, beneficio con Patrimonio, subidas y bajadas de poe.ninja, favoritos con precio objetivo y avisos.
 - Mapas: chequeo de waystones y tablets con los mods que quieres evitar.
 - Atajos configurables, fuentes a elegir (Exo 2 por defecto) y la ventana principal recuerda en qué pantalla estaba.

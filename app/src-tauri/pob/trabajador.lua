@@ -194,11 +194,23 @@ local function modsPosibles(peticion)
   }
 end
 
+-- Bases del juego: lo usa herramientas/generar-bases.py para generar los datos incluidos en la app.
+local function listarBases()
+  local bases = {}
+  for nombre, base in pairs(data.itemBases) do
+    if not base.hidden then
+      bases[#bases + 1] = { nombre = base.name or nombre, tipo = base.type, subtipo = base.subType, nivel = base.req and base.req.level or 0 }
+    end
+  end
+  return { bases = bases }
+end
+
 for linea in io.lines() do
   local peticion = json.decode(linea)
   local ok, resultado = pcall(function()
     if type(peticion) ~= "table" then error("petición no válida") end
     if peticion.cmd == "mods" then return modsPosibles(peticion) end
+    if peticion.cmd == "bases" then return listarBases() end
     cargar(peticion.build, peticion.mtime)
     if peticion.cmd == "build" then return { build = infoBuild() } end
     if peticion.cmd == "delta" then return delta(peticion) end

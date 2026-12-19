@@ -2587,9 +2587,10 @@ dependencies = [
 
 [[package]]
 name = "on-my-path"
-version = "0.2.2"
+version = "0.3.0"
 dependencies = [
  "libloading 0.8.9",
+ "png",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
@@ -3813,6 +3814,7 @@ dependencies = [
  "gtk",
  "heck",
  "http",
+ "image",
  "jni 0.21.1",
  "libc",
  "log",
